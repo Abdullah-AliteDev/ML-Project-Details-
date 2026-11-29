@@ -1,0 +1,6 @@
+fastapi
+uvicorn[standard]
+scikit-learn==1.6.1
+pandas
+numpy
+tensorflow  # Keras (.h5) model ke liye; Python 3.13 par TF 2.20+

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Password Strength Checker</title>
+<style>
+  :root{--bg:#0f172a;--card:#1e293b;--text:#e2e8f0;--muted:#94a3b8;--weak:#ef4444;--med:#f59e0b;--strong:#22c55e;--line:#334155}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--text);font-family:system-ui,Segoe UI,Roboto,sans-serif;padding:16px}
+  .card{width:100%;max-width:440px;background:var(--card);border-radius:16px;padding:28px;box-shadow:0 10px 40px #0006}
+  h1{margin:0 0 4px;font-size:22px}
+  p.sub{margin:0 0 20px;color:var(--muted);font-size:14px}
+  .field{position:relative}
+  input{width:100%;padding:14px 64px 14px 14px;border-radius:10px;border:1px solid var(--line);background:#0f172a;color:var(--text);font-size:16px;outline:none}
+  input:focus{border-color:#6366f1}
+  .toggle{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:0;color:var(--muted);cursor:pointer;font-size:13px;padding:6px 8px}
+  .bars{display:flex;gap:6px;margin:18px 0 10px}
+  .bars span{flex:1;height:8px;border-radius:4px;background:var(--line);transition:background .25s}
+  .result{display:flex;justify-content:space-between;font-size:15px;min-height:22px}
+  #label{font-weight:700}
+  #conf{color:var(--muted)}
+  .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:20px}
+  .stat{background:#0f172a;border:1px solid var(--line);border-radius:10px;padding:10px 4px;text-align:center}
+  .stat b{display:block;font-size:18px}
+  .stat small{color:var(--muted);font-size:11px}
+  .err{color:var(--weak);font-size:13px;margin-top:12px;min-height:16px}
+</style>
+</head>
+<body>
+<main class="card">
+  <h1>🔐 Password Strength Checker</h1>
+  <p class="sub">Password likho, ML model batayega ke kitna strong hai.</p>
+
+  <select id="model" style="width:100%;margin-bottom:12px;padding:10px;border-radius:10px;border:1px solid var(--line);background:#0f172a;color:var(--text)">
+    <option value="tree">Decision Tree model (.pkl)</option>
+    <option value="nn">Neural Network model (.h5)</option>
+  </select>
+
+  <div class="field">
+    <input id="pw" type="password" placeholder="Enter password" autocomplete="off">
+    <button class="toggle" id="toggle" type="button">Show</button>
+  </div>
+
+  <div class="bars"><span></span><span></span><span></span></div>
+  <div class="result"><span id="label">—</span><span id="conf"></span></div>
+
+  <div class="stats">
+    <div class="stat"><b id="f-length">0</b><small>Length</small></div>
+    <div class="stat"><b id="f-uppercase">0</b><small>Upper</small></div>
+    <div class="stat"><b id="f-lowercase">0</b><small>Lower</small></div>
+    <div class="stat"><b id="f-digits">0</b><small>Digits</small></div>
+    <div class="stat"><b id="f-special">0</b><small>Special</small></div>
+  </div>
+  <div class="err" id="err"></div>
+</main>
+
+<script>
+  // Same server se serve ho raha ho to "" rehne do.
+  // Agar frontend alag chala rahe ho (Live Server) to: "http://127.0.0.1:8000"
+  const API_URL = "";
+
+  const COLORS = ["var(--weak)", "var(--med)", "var(--strong)"];
+  const pw = document.getElementById("pw");
+  const bars = document.querySelectorAll(".bars span");
+  const label = document.getElementById("label");
+  const conf = document.getElementById("conf");
+  const err = document.getElementById("err");
+  let timer, reqId = 0;
+
+  document.getElementById("toggle").onclick = (e) => {
+    const show = pw.type === "password";
+    pw.type = show ? "text" : "password";
+    e.target.textContent = show ? "Hide" : "Show";
+  };
+
+  function reset() {
+    bars.forEach(b => b.style.background = "");
+    label.textContent = "—"; label.style.color = "";
+    conf.textContent = "";
+    ["length","uppercase","lowercase","digits","special"].forEach(k =>
+      document.getElementById("f-" + k).textContent = 0);
+  }
+
+  async function check() {
+    const value = pw.value;
+    if (!value) { reset(); err.textContent = ""; return; }
+    const id = ++reqId;
+    try {
+      const res = await fetch(API_URL + "/predict", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: value, model: document.getElementById("model").value })
+      });
+      if (!res.ok) throw new Error("Server error " + res.status);
+      const d = await res.json();
+      if (id !== reqId) return; // purana response ignore
+      err.textContent = "";
+      bars.forEach((b, i) => b.style.background = i <= d.strength ? COLORS[d.strength] : "");
+      label.textContent = d.label;
+      label.style.color = COLORS[d.strength];
+      conf.textContent = "Confidence: " + Math.round(d.confidence * 100) + "%";
+      for (const k in d.features) document.getElementById("f-" + k).textContent = d.features[k];
+    } catch (e) {
+      err.textContent = e.message.startsWith("Server error 503")
+        ? "Neural network model backend par load nahi hua (tensorflow install karo)."
+        : "Backend se connect nahi ho pa raha. Kya FastAPI server chal raha hai?";
+    }
+  }
+
+  document.getElementById("model").addEventListener("change", check);
+  pw.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(check, 250); });
+</script>
+</body>
+</html>
